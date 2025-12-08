@@ -1,81 +1,31 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="ua">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Prompt + Reference Images Form</title>
-  <link rel="stylesheet" href="styles.css">
+    <meta charset="UTF-8">
+    <title>AI Image Generator</title>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <form id="promptForm" action="#" method="post" novalidate>
-    <div class="errors" id="errors" aria-live="polite" style="display:none"></div>
+<div class="container">
 
-    <div class="field">
-      <label for="prompt">Prompt*</label>
-      <textarea id="prompt" name="prompt" rows="5" required minlength="10" maxlength="1000" placeholder="Enter a prompt..."></textarea>
-      <div class="hint">Minimum 10 symbols required!</div>
-    </div>
+    <h1>AI Image Generator</h1>
 
-    <div class="field">
-      <label for="img1">Reference image 1 (URL)</label>
-      <input id="img1" name="img1" type="url" placeholder="https://example.com/image1.jpg" />
-    </div>
+    <form id="genForm">
+        <textarea id="prompt" placeholder="Enter your prompt..." required></textarea>
 
-    <div class="field">
-      <label for="img2">Reference image 2 (URL)</label>
-      <input id="img2" name="img2" type="url" placeholder="https://example.com/image2.jpg" />
-    </div>
+        <input type="text" id="img1" placeholder="Reference image URL (optional)">
+        <input type="text" id="img2" placeholder="Reference image URL (optional)">
+        <input type="text" id="img3" placeholder="Reference image URL (optional)">
 
-    <div class="field">
-      <label for="img3">Reference image 3 (URL)</label>
-      <input id="img3" name="img3" type="url" placeholder="https://example.com/image3.jpg" />
-    </div>
+        <button>Generate</button>
+    </form>
 
-    <div class="actions">
-      <button type="submit">Submit</button>
-    </div>
-  </form>
+    <div id="loader">Generating...</div>
 
-  <script>
-    const form = document.getElementById('promptForm');
-    const errorsEl = document.getElementById('errors');
+    <img id="result" />
 
-    function isBlank(str){return !str || !str.trim();}
+</div>
 
-    form.addEventListener('submit', function(e){
-      errorsEl.style.display = 'none';
-      errorsEl.textContent = '';
-
-      const prompt = form.prompt.value;
-      const urls = [form.img1.value, form.img2.value, form.img3.value];
-      const problems = [];
-
-      if(isBlank(prompt)) problems.push('Prompt не може бути порожнім.');
-      if(prompt && prompt.trim().length < 10) problems.push('Minimum 10 symbols required!');
-
-      urls.forEach((u,i)=>{
-        if(u && u.trim().length){
-          try{
-            const parsed = new URL(u);
-            if(!['http:','https:'].includes(parsed.protocol)) throw new Error('invalid protocol');
-          }catch(err){
-            problems.push(`Reference image ${i+1} is not correct URL.`);
-          }
-        }
-      });
-
-      if(problems.length){
-        e.preventDefault();
-        errorsEl.innerHTML = problems.map(p=>`• ${p}`).join('<br>');
-        errorsEl.style.display = 'block';
-        errorsEl.focus();
-        return false;
-      }
-
-      // If you want to actually submit, remove e.preventDefault() or perform an AJAX request here.
-      e.preventDefault();
-      alert('Success!!!');
-    });
-  </script>
+<script src="script.js"></script>
 </body>
 </html>
