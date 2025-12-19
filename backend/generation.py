@@ -1,42 +1,68 @@
-import os, time, base64, requests
-from dotenv import load_dotenv
-from pathlib import Path
-from io import BytesIO
-from PIL import Image
+import base64
+import requests
+from typing import List, Optional
 
-load_dotenv()
+from fastapi import HTTPException
+from google import genai
+from google.genai import types
 
-buf = BytesIO()
-Image.open(Path(__file__).parent / "reference_image.jpg").save(buf, format="PNG")
-img_b64 = base64.b64encode(buf.getvalue()).decode()
+from .config import GOOGLE_API_KEY
 
-r = requests.post(
-    "https://api.bfl.ai/v1/flux-kontext-max",
-    headers={
-        "accept": "application/json",
-        "x-key": os.environ["BFL_API_KEY"],
-        "Content-Type": "application/json",
-    },
-    json={
-        "prompt": "A smiling man drinking cream-soda on the beach",
-        "input_image": img_b64,
-        "aspect_ratio": "16:9",
-    },
-).json()
+client = genai.Client(api_key=GOOGLE_API_KEY)
 
-while True:
-    time.sleep(0.5)
-    result = requests.get(
-        r["polling_url"],
-        headers={"accept": "application/json", "x-key": os.environ["BFL_API_KEY"]},
-        params={"id": r["id"]},
-    ).json()
-    if result["status"] == "Ready":
-        url = result["result"]["sample"]
-        out = Path(__file__).parent / "generated_image.png"
-        out.write_bytes(requests.get(url).content)
-        print("Saved:", out)
-        break
-    elif result["status"] in ["Error", "Failed"]:
-        print("Generation failed.")
-        break
+
+def _download_image(url: str) -> tuple[bytes, str]:
+    if not url.startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail=f"Invalid URL: {url}")
+    try:
+        r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
+        r.raise_for_status()
+        mime = (r.headers.get("Content-Type") or "image/png").split(";")[0].strip().lower()
+        allowed = {"image/png", "image/jpeg", "image/webp"}
+        if mime not in allowed:
+            # інколи сервер не дає Content-Type або дає щось типу application/octet-stream
+            # тоді пробуємо хоч би за URL-розширенням
+            lower_url = url.lower()
+            if lower_url.endswith((".jpg", ".jpeg")):
+                mime = "image/jpeg"
+            elif lower_url.endswith(".webp"):
+                mime = "image/webp"
+            elif lower_url.endswith(".png"):
+                mime = "image/png"
+            else:
+                raise HTTPException(status_code=400, detail=f"Unsupported ref image Content-Type: {mime or 'missing'}")
+        return r.content, mime
+    except requests.RequestException as e:
+        raise HTTPException(status_code=400, detail=f"Failed to download ref image: {str(e)}")
+
+def _inline_part(img_bytes: bytes, mime_type: str) -> types.Part:
+    return types.Part(inline_data=types.Blob(mime_type=mime_type, data=img_bytes))
+
+
+def generate_image(prompt: str, refs: Optional[List[str]] = None) -> bytes:
+    parts: List[types.Part] = [types.Part(text=prompt)]
+
+
+    for url in (refs or []):
+        img_bytes, mime = _download_image(url)
+        parts.append(_inline_part(img_bytes, mime))
+
+
+    resp = client.models.generate_content(
+    model="gemini-2.5-flash-image",
+    contents=parts,
+    config=types.GenerateContentConfig(
+        response_modalities=["IMAGE"],
+        system_instruction="Return only an image. Do not return text.",
+        image_config=types.ImageConfig(aspect_ratio="16:9"),
+    ),
+)
+
+    for part in resp.parts:
+        if getattr(part, "inline_data", None):
+            data = part.inline_data.data
+            return data if isinstance(data, (bytes, bytearray)) else base64.b64decode(data)
+
+    raise RuntimeError("Gemini returned no image")
+
+    

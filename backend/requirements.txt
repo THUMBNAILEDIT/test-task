@@ -1,3 +1,7 @@
 python-dotenv
 requests
 Pillow
+fastapi
+uvicorn
+google-genai
+supabase
